@@ -24,10 +24,12 @@ table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}th{pos
 <div class="box" style="margin-top:16px"><b>Observaciones del servicio</b><div class="small" style="margin-bottom:8px">Opcional. Puede dejar aquí cualquier antecedente o comentario general relacionado con este pedido.</div><textarea id="requesterObservation" maxlength="1000" placeholder="Ej.: Considerar aumento de consumo por actividad extraordinaria, stock reservado para procedimiento, etc."></textarea></div>
 <div class="footer"><button id="review">Siguiente / revisar pedido</button></div></div>
 <div id="summaryCard" class="card hidden"><h2>Resumen del pedido</h2><div id="summaryObservation"></div><div class="table-wrap"><table><thead><tr><th>Insumo</th><th>Unidad</th><th>Último stock informado</th><th>Stock actual</th><th>Solicitud</th></tr></thead><tbody id="summaryBody"></tbody></table></div><div id="validation"></div><div class="footer"><button class="secondary" id="back">Volver a editar</button><button id="send">Enviar pedido a Farmacia</button></div></div>
-<div id="sentCard" class="card hidden"><h2>Pedido enviado</h2><div class="status">✓ Pedido enviado correctamente a Farmacia.</div><div id="sentData"></div></div>
+<div id="sentCard" class="card hidden"><h2>Pedido enviado</h2><div class="status">✓ Pedido enviado correctamente a Farmacia.</div><div id="sentData"></div><div class="alert info"><b>Respaldo del pedido:</b> puede descargar una copia en PDF para guardar o enviar.</div><div class="footer"><button id="downloadCopy">Descargar copia PDF</button><a class="btn secondary" href="index.html">Finalizar</a></div><div id="copyMsg"></div></div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@5.0.9/dist/jspdf.plugin.autotable.min.js"></script>
 <script>
 const SUPABASE_URL = "https://qomszvnpuhtlnrykcyxb.supabase.co";
 const SUPABASE_KEY = "sb_publishable_zhMUi-mweEAwW1Wpr4N6Dw_PGv8QNTN";
@@ -50,7 +52,7 @@ function todayISO(){
 const raw=sessionStorage.getItem("pedido_request_context");
 if(!raw) location.href="solicitar.html";
 const ctx=JSON.parse(raw);
-let items=[], state=[], filter="all";
+let items=[], state=[], filter="all", lastSentCopy=null;
 
 document.getElementById("headService").textContent=ctx.service.name;
 document.getElementById("period").textContent=ctx.period.label;
@@ -120,11 +122,36 @@ function updateRow(tr,i){const s=state[i],req=Number(s.qty)>0;tr.querySelector("
 function updateCount(){document.getElementById("countTag").textContent=state.filter(x=>Number(x.qty)>0).length+" solicitados";}
 function lines(){return items.map((it,i)=>({item_id:it.id,item:it.name,unit:it.unit,last_stock:state[i].lastStock,last_period:state[i].lastPeriod,current_stock:state[i].stock,requested:Number(state[i].qty||0)})).filter(x=>x.requested>0);}
 function validate(){const ls=lines();if(!ls.length)return "Debe solicitar al menos un insumo.";if(ls.some(x=>x.current_stock===""))return "Todo insumo solicitado debe tener stock actual informado.";if(ls.some(x=>x.requested<0||Number(x.current_stock)<0))return "No se permiten cantidades negativas.";return "";}
+function safeFilePart(s){return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9_-]+/g,"_").replace(/^_+|_+$/g,"");}
+function downloadOrderCopy(){
+  const msg=document.getElementById("copyMsg");
+  if(!lastSentCopy){msg.innerHTML='<div class="alert danger">No fue posible recuperar los datos del pedido enviado.</div>';return;}
+  if(!window.jspdf?.jsPDF){msg.innerHTML='<div class="alert danger">No fue posible cargar el generador PDF. Intente nuevamente recargando la página.</div>';return;}
+  try{
+    const {jsPDF}=window.jspdf;
+    const doc=new jsPDF({orientation:"portrait",unit:"mm",format:"a4"});
+    const d=lastSentCopy;
+    doc.setFont("helvetica","bold");doc.setFontSize(16);doc.text("Copia de pedido mensual de servicios",14,18);
+    doc.setFont("helvetica","normal");doc.setFontSize(10);
+    let y=28;
+    const meta=[["N° pedido",d.orderId||"—"],["Servicio",d.service],["Periodo",d.period],["Realizado por",d.requester],["Fecha/hora",fmtDateTime(d.submittedAt)],["Estado","Enviado a Farmacia"]];
+    meta.forEach(([k,v])=>{doc.setFont("helvetica","bold");doc.text(k+":",14,y);doc.setFont("helvetica","normal");const txt=doc.splitTextToSize(String(v??"—"),145);doc.text(txt,47,y);y+=Math.max(6,txt.length*5);});
+    if(d.observation){doc.setFont("helvetica","bold");doc.text("Observaciones:",14,y);y+=5;doc.setFont("helvetica","normal");const obs=doc.splitTextToSize(d.observation,180);doc.text(obs,14,y);y+=obs.length*5+4;}
+    const body=d.lines.map(l=>[l.item,l.unit,String(l.current_stock),String(l.requested)]);
+    doc.autoTable({startY:y+2,head:[["Insumo","Unidad","Stock actual","Cantidad solicitada"]],body,styles:{font:"helvetica",fontSize:9,cellPadding:2.5},headStyles:{fontStyle:"bold"},columnStyles:{0:{cellWidth:95},1:{cellWidth:32},2:{cellWidth:26},3:{cellWidth:30}},margin:{left:14,right:14,bottom:18}});
+    const pageCount=doc.getNumberOfPages();
+    for(let p=1;p<=pageCount;p++){doc.setPage(p);doc.setFontSize(8);doc.setTextColor(100);doc.text("Copia generada automáticamente por Pedido mensual de servicios - Farmacia ABG",14,290);doc.text("Página "+p+" de "+pageCount,180,290,{align:"right"});}
+    const filename="Pedido_"+safeFilePart(d.service)+"_"+safeFilePart(d.period)+"_"+String(d.orderId||"").slice(0,8)+".pdf";
+    doc.save(filename);
+    msg.innerHTML='<div class="status">Copia PDF descargada correctamente.</div>';
+  }catch(e){msg.innerHTML='<div class="alert danger">No fue posible generar la copia PDF: '+esc(e.message)+'</div>';}
+}
 document.querySelectorAll(".pill").forEach(x=>x.onclick=()=>{document.querySelectorAll(".pill").forEach(y=>y.classList.remove("active"));x.classList.add("active");filter=x.dataset.filter;render();});
 document.getElementById("search").oninput=e=>{if(e.target.value.trim().length===0||e.target.value.trim().length>=3)render()};
 document.getElementById("clear").onclick=()=>{document.getElementById("search").value="";render();};
 document.getElementById("review").onclick=()=>{const obs=document.getElementById("requesterObservation")?.value.trim()||"";document.getElementById("summaryObservation").innerHTML=obs?`<div class="alert info"><b>Observaciones del servicio:</b><br>${esc(obs).replace(/\n/g,"<br>")}</div>`:"";const tb=document.getElementById("summaryBody");tb.innerHTML="";lines().forEach(l=>{const tr=document.createElement("tr");tr.innerHTML=`<td>${esc(l.item)}</td><td>${esc(l.unit)}</td><td>${l.last_stock===null||l.last_stock===undefined?'<span class="tag muted">Sin dato anterior</span>':`<b>${esc(l.last_stock)}</b><div class="small">${esc(l.last_period||"")}</div>`}</td><td>${esc(l.current_stock)}</td><td>${l.requested}</td>`;tb.appendChild(tr);});const err=validate();document.getElementById("validation").innerHTML=err?`<div class="alert danger">${err}</div>`:'<div class="alert info">Revise las cantidades. Las advertencias no restringen el envío.</div>';document.getElementById("send").disabled=!!err;document.getElementById("requestCard").classList.add("hidden");document.getElementById("summaryCard").classList.remove("hidden");};
 document.getElementById("back").onclick=()=>{document.getElementById("summaryCard").classList.add("hidden");document.getElementById("requestCard").classList.remove("hidden");};
+document.getElementById("downloadCopy").onclick=downloadOrderCopy;
 document.getElementById("send").onclick=async()=>{
   const err=validate(); if(err)return;
   document.getElementById("send").disabled=true;
@@ -132,8 +159,10 @@ document.getElementById("send").onclick=async()=>{
   const observation=document.getElementById("requesterObservation")?.value.trim()||null;
   const {data,error}=await sb.rpc("submit_order",{p_service_id:ctx.service.id,p_period_id:ctx.period.id,p_requester_name:ctx.name,p_lines:payload,p_observation:observation});
   if(error){document.getElementById("validation").innerHTML='<div class="alert danger">'+esc(error.message)+'</div>';document.getElementById("send").disabled=false;return;}
+  const submittedAt=new Date().toISOString();
+  lastSentCopy={orderId:data,service:ctx.service.name,period:ctx.period.label,requester:ctx.name,submittedAt,observation:observation||"",lines:lines().map(l=>({item:l.item,unit:l.unit,current_stock:Number(l.current_stock),requested:l.requested}))};
   document.getElementById("summaryCard").classList.add("hidden");document.getElementById("sentCard").classList.remove("hidden");
-  document.getElementById("sentData").innerHTML=`<p><b>Servicio:</b> ${esc(ctx.service.name)}</p><p><b>Periodo:</b> ${esc(ctx.period.label)}</p><p><b>Realizado por:</b> ${esc(ctx.name)}</p>${observation?`<p><b>Observaciones:</b><br>${esc(observation).replace(/\n/g,"<br>")}</p>`:""}<p><b>Fecha/hora:</b> ${fmtDateTime(new Date().toISOString())}</p><p><b>Estado:</b> Enviado a Farmacia</p>`;
+  document.getElementById("sentData").innerHTML=`<p><b>N° pedido:</b> ${esc(data)}</p><p><b>Servicio:</b> ${esc(ctx.service.name)}</p><p><b>Periodo:</b> ${esc(ctx.period.label)}</p><p><b>Realizado por:</b> ${esc(ctx.name)}</p>${observation?`<p><b>Observaciones:</b><br>${esc(observation).replace(/\n/g,"<br>")}</p>`:""}<p><b>Fecha/hora:</b> ${fmtDateTime(submittedAt)}</p><p><b>Estado:</b> Enviado a Farmacia</p>`;
   sessionStorage.removeItem("pedido_request_context");
 };
 init();
