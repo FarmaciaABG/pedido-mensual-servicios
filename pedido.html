@@ -134,7 +134,7 @@ function downloadOrderCopy(){
     doc.setFont("helvetica","bold");doc.setFontSize(16);doc.text("Copia de pedido mensual de servicios",14,18);
     doc.setFont("helvetica","normal");doc.setFontSize(10);
     let y=28;
-    const meta=[["N° pedido",d.orderId||"—"],["Servicio",d.service],["Periodo",d.period],["Realizado por",d.requester],["Fecha/hora",fmtDateTime(d.submittedAt)],["Estado","Enviado a Farmacia"]];
+    const meta=[["Servicio",d.service],["Periodo",d.period],["Realizado por",d.requester],["Fecha/hora",fmtDateTime(d.submittedAt)]];
     meta.forEach(([k,v])=>{doc.setFont("helvetica","bold");doc.text(k+":",14,y);doc.setFont("helvetica","normal");const txt=doc.splitTextToSize(String(v??"—"),145);doc.text(txt,47,y);y+=Math.max(6,txt.length*5);});
     if(d.observation){doc.setFont("helvetica","bold");doc.text("Observaciones:",14,y);y+=5;doc.setFont("helvetica","normal");const obs=doc.splitTextToSize(d.observation,180);doc.text(obs,14,y);y+=obs.length*5+4;}
     const body=d.lines.map(l=>[l.item,l.unit,String(l.current_stock),String(l.requested)]);
