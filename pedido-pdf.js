@@ -17,14 +17,18 @@
         if(document.fonts.check('56px "Great Vibes"')) font='"Great Vibes", "Brush Script MT", cursive';
       }
     } catch (_) {}
+    const measure=document.createElement("canvas").getContext("2d");
+    if(!measure)return false;
+    measure.font="120px "+font;
+    const width=Math.ceil(measure.measureText("Farmacia").width)+60;
     const cnv=document.createElement("canvas");
-    cnv.width=1200;cnv.height=220;
+    cnv.width=width;cnv.height=200;
     const c=cnv.getContext("2d");
     if(!c) return false;
     c.clearRect(0,0);c.fillStyle="rgb(153,87,77)";
-    c.textAlign="center";c.textBaseline="middle";c.font="95px "+font;
-    c.fillText("Farmacia",600,113);
-    doc.addImage(cnv.toDataURL("image/png"),"PNG",69,12,72,15);
+    c.textAlign="center";c.textBaseline="middle";c.font="120px "+font;
+    c.fillText("Farmacia",width/2,106);
+    doc.addImage(cnv.toDataURL("image/png"),"PNG",64,10.5,79,18);
     return true;
   }
 
@@ -42,8 +46,6 @@
     doc.setFillColor(...C.pale); doc.ellipse(5,3,42,12,"F");
     doc.setFillColor(...C.peach); doc.ellipse(212,4,32,10,"F");
     color(doc,"setTextColor",C.terra);
-    doc.setFont("times","italic");doc.setFontSize(28);
-    doc.text("Farmacia",105,25,{align:"center"});
     capsule(doc);
     doc.setFont("helvetica","bold");doc.setFontSize(12);
     doc.setCharSpace(.4);doc.text("CESFAM Dr. Arturo Baeza Goñi",105,37,{align:"center"});doc.setCharSpace(0);
@@ -96,7 +98,8 @@
     if(!window.jspdf?.jsPDF) throw new Error("No está disponible el generador de PDF.");
     const doc=new window.jspdf.jsPDF({orientation:"portrait",unit:"mm",format:"a4"});
     header(doc);
-    await scriptWord(doc);
+    const styled=await scriptWord(doc);
+    if(!styled){doc.setTextColor(...C.terra);doc.setFont("times","italic");doc.setFontSize(28);doc.text("Farmacia",105,25,{align:"center"}); }
     const bottom=infoBlock(doc,data);
     const more=data.type==="complemento";
     const rows=(data.lines||[]).map(l=>[
