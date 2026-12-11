@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap">
 <title>Complementar pedido</title>
 <style>
 :root{--bg:#f5f7fb;--card:#fff;--text:#172033;--muted:#6b7280;--line:#dfe5ee;--brand:#1f5b8f;--brand2:#0f416d;--soft:#eaf3fb;--warn:#fff5cc;--warnb:#d6a600;--danger:#fde8e8;--dangerb:#d64545;--ok:#e8f7ec}
@@ -43,6 +44,7 @@ input[type=number]{width:110px}.hidden{display:none!important}.footer{display:fl
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@5.0.9/dist/jspdf.plugin.autotable.min.js"></script>
+<script src="pedido-pdf.js"></script>
 <script>
 const SUPABASE_URL="https://qomszvnpuhtlnrykcyxb.supabase.co";
 const SUPABASE_KEY="sb_publishable_zhMUi-mweEAwW1Wpr4N6Dw_PGv8QNTN";
@@ -76,30 +78,16 @@ async function loadOrder(){
   document.getElementById("body").innerHTML=catalog.map(it=>{const ex=existing.get(Number(it.id));return `<tr data-item="${it.id}" data-existing="${ex?1:0}"><td><b>${esc(it.name)}</b>${ex?' <span class="tag">Ya solicitado</span>':''}</td><td>${esc(it.unit)}</td><td>${ex?ex.requested:'—'}</td><td>${ex?'<span class="small">Se mantiene el stock informado en el pedido original</span>':'<input class="stock" type="number" min="0" step="any" placeholder="Stock actual">'}</td><td><input class="add" type="number" min="0" step="any" value="0"></td></tr>`}).join("");
   document.getElementById("orderCard").classList.remove("hidden");
 }
-function safeFilePart(s){return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9_-]+/g,"_").replace(/^_+|_+$/g,"");}
-function fmtDateTime(s){if(!s)return "—";return new Date(s).toLocaleString("es-CL");}
-function downloadComplementCopy(){
+async function downloadComplementCopy(){
   const msg=document.getElementById("copyMsg");
-  if(!lastSentCopy){msg.innerHTML='<div class="alert danger">No fue posible recuperar los datos de la solicitud adicional.</div>';return;}
-  if(!window.jspdf?.jsPDF){msg.innerHTML='<div class="alert danger">No fue posible cargar el generador PDF. Recargue la página e intente nuevamente.</div>';return;}
+  const btn=document.getElementById("downloadCopy");
+  if(!lastSentCopy){msg.innerHTML='<div class="alert danger">No hay una solicitud enviada para descargar.</div>';return;}
+  btn.disabled=true;
   try{
-    const {jsPDF}=window.jspdf;
-    const doc=new jsPDF({orientation:"portrait",unit:"mm",format:"a4"});
-    const d=lastSentCopy;
-    doc.setFont("helvetica","bold");doc.setFontSize(16);doc.text("Copia de solicitud adicional",14,18);
-    doc.setFont("helvetica","normal");doc.setFontSize(10);
-    let y=28;
-    const meta=[["Servicio",d.service],["Periodo",d.period],["Realizado por",d.actor],["Fecha/hora",fmtDateTime(d.submittedAt)]];
-    meta.forEach(([k,v])=>{doc.setFont("helvetica","bold");doc.text(k+":",14,y);doc.setFont("helvetica","normal");const txt=doc.splitTextToSize(String(v??"—"),145);doc.text(txt,47,y);y+=Math.max(6,txt.length*5);});
-    if(d.observation){doc.setFont("helvetica","bold");doc.text("Observaciones:",14,y);y+=5;doc.setFont("helvetica","normal");const obs=doc.splitTextToSize(d.observation,180);doc.text(obs,14,y);y+=obs.length*5+4;}
-    const body=d.lines.map(l=>[l.item,l.unit,l.current_stock===null?"Se mantiene stock original":String(l.current_stock),String(l.add_requested)]);
-    doc.autoTable({startY:y+2,head:[["Insumo","Unidad","Stock actual","Cantidad adicional"]],body,styles:{font:"helvetica",fontSize:9,cellPadding:2.5},headStyles:{fontStyle:"bold"},columnStyles:{0:{cellWidth:90},1:{cellWidth:32},2:{cellWidth:32},3:{cellWidth:30}},margin:{left:14,right:14,bottom:18}});
-    const pageCount=doc.getNumberOfPages();
-    for(let p=1;p<=pageCount;p++){doc.setPage(p);doc.setFontSize(8);doc.setTextColor(100);doc.text("Copia generada automáticamente por Pedido mensual de servicios - Farmacia ABG",14,290);doc.text("Página "+p+" de "+pageCount,180,290,{align:"right"});}
-    const filename="Solicitud_adicional_"+safeFilePart(d.service)+"_"+safeFilePart(d.period)+".pdf";
-    doc.save(filename);
-    msg.innerHTML='<div class="alert status">Copia PDF descargada correctamente.</div>';
-  }catch(e){msg.innerHTML='<div class="alert danger">No fue posible generar la copia PDF: '+esc(e.message)+'</div>';}
+    await window.FarmaciaPedidoPDF.download({...lastSentCopy,type:"complemento"});
+    msg.innerHTML='<div class="alert status">Copia PDF generada. Revise la carpeta de descargas del navegador.</div>';
+  }catch(e){msg.innerHTML='<div class="alert danger">No fue posible generar el PDF de la solicitud adicional: '+esc(e.message)+'</div>';}
+  finally{btn.disabled=false;}
 }
 async function sendComplement(){
   const actor=document.getElementById("actor").value.trim(),serviceId=Number(document.getElementById("service").value),periodId=Number(document.getElementById("period").value),observation=document.getElementById("complementObservation")?.value.trim()||null,lines=[];
