@@ -25,7 +25,7 @@
     cnv.width=width;cnv.height=200;
     const c=cnv.getContext("2d");
     if(!c) return false;
-    c.clearRect(0,0);c.fillStyle="rgb(153,87,77)";
+    c.clearRect(0,0,cnv.width,cnv.height);c.fillStyle="rgb(153,87,77)";
     c.textAlign="center";c.textBaseline="middle";c.font="120px "+font;
     c.fillText("Farmacia",width/2,106);
     doc.addImage(cnv.toDataURL("image/png"),"PNG",64,10.5,79,18);
