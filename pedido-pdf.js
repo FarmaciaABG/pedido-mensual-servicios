@@ -50,8 +50,10 @@
     doc.setFont("helvetica","bold");doc.setFontSize(12);
     doc.setCharSpace(.4);doc.text("CESFAM Dr. Arturo Baeza Goñi",105,37,{align:"center"});doc.setCharSpace(0);
     doc.setFillColor(...C.peach);doc.roundedRect(27,43,156,17,7,7,"F");
-    color(doc,"setTextColor",C.brown);doc.setFont("helvetica","bolditalic");doc.setFontSize(16);
-    doc.text("Solicitud mensual a Farmacia",105,54,{align:"center"});
+    color(doc,"setTextColor",C.brown);doc.setFont("times","bold");doc.setFontSize(16);
+    const heading="SOLICITUD MENSUAL A FARMACIA";
+    if(doc.getTextWidth(heading)>166) doc.setFontSize(16*166/doc.getTextWidth(heading));
+    doc.text(heading,105,54,{align:"center"});
   }
 
   function infoBlock(doc,data){
