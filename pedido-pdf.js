@@ -9,43 +9,58 @@
   const safeName=(s)=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9_-]+/g,"_").replace(/^_+|_+$/g,"");
 
   async function drawBranding(doc){
-    // Crop the branding to its actual painted content so it fills the available PDF width.
-    try{
+    // Pintar Farmacia y la cápsula por separado: tamaño real, sin márgenes invisibles.
+    try {
       if(document.fonts?.load){
         await Promise.race([
           document.fonts.load('220px "Great Vibes"'),
-          new Promise(resolve=>setTimeout(resolve,1800))
+          new Promise(resolve=>setTimeout(resolve,2000))
         ]);
       }
     }catch(_){}
     const font=document.fonts?.check?.('220px "Great Vibes"')
       ? '"Great Vibes", "Brush Script MT", cursive'
       : '"Brush Script MT", "Segoe Script", cursive';
-    const canvas=document.createElement("canvas");
-    const measure=canvas.getContext("2d");
-    if(!measure)throw new Error("No se pudo dibujar el encabezado.");
-    measure.font="220px "+font;
-    const textWidth=measure.measureText("Farmacia").width;
-    // The script lettering and capsule share a single tightly composed horizontal unit.
-    canvas.width=Math.ceil(textWidth+195);
-    canvas.height=290;
-    const c=canvas.getContext("2d");
-    c.clearRect(0,0,canvas.width,canvas.height);
-    c.textBaseline="middle";c.textAlign="left";
-    c.fillStyle="#99574d";c.font="220px "+font;
-    c.fillText("Farmacia",8,139);
-    c.save();
-    c.translate(textWidth+98,137);
+
+    // Eliminar exactamente el espacio transparente alrededor de la palabra.
+    const word=document.createElement("canvas");
+    word.width=1500;word.height=370;
+    const w=word.getContext("2d");
+    if(!w)throw new Error("No se pudo generar el encabezado PDF.");
+    w.font="220px "+font;w.textBaseline="middle";w.fillStyle="#99574d";
+    w.fillText("Farmacia",100,183);
+    const pixels=w.getImageData(0,0,word.width,word.height).data;
+    let left=word.width,top=word.height,right=0,bottom=0;
+    for(let y=0;y<word.height;y+=1){
+      for(let x=0;x<word.width;x+=1){
+        if(pixels[(y*word.width+x)*4+3]>14){
+          if(x<left)left=x;if(x>right)right=x;
+          if(y<top)top=y;if(y>bottom)bottom=y;
+        }
+      }
+    }
+    if(right<=left||bottom<=top)throw new Error("No se pudo dibujar el título de Farmacia.");
+    const crop=document.createElement("canvas");
+    crop.width=right-left+9;crop.height=bottom-top+9;
+    crop.getContext("2d").drawImage(word,left-4,top-4,crop.width,crop.height,0,0,crop.width,crop.height);
+    const targetW=111;
+    const targetH=Math.min(29,targetW*crop.height/crop.width);
+    doc.addImage(crop.toDataURL("image/png"),"PNG",31,6+(29-targetH)/2,targetW,targetH);
+
+    // Ícono de cápsula inclinado, con dos mitades y contorno terracota.
+    const icon=document.createElement("canvas");
+    icon.width=250;icon.height=290;
+    const c=icon.getContext("2d");
+    c.translate(125,145);
     c.rotate(-Math.PI/5.1);
-    c.lineWidth=6;c.strokeStyle="#87453c";
+    c.lineWidth=8;c.strokeStyle="#87453c";
     c.fillStyle="#f4c4b2";
-    c.beginPath();c.roundRect(-43,-76,86,152,43);c.fill();
+    c.beginPath();c.roundRect(-49,-89,98,178,49);c.fill();
     c.fillStyle="#ffffff";
-    c.beginPath();c.roundRect(-43,0,86,76,[0,0,43,43]);c.fill();
-    c.beginPath();c.roundRect(-43,-76,86,152,43);c.stroke();
-    c.beginPath();c.moveTo(-43,0);c.lineTo(43,0);c.stroke();
-    c.restore();
-    doc.addImage(canvas.toDataURL("image/png"),"PNG",24,1,162,37);
+    c.beginPath();c.roundRect(-49,0,98,89,[0,0,49,49]);c.fill();
+    c.beginPath();c.roundRect(-49,-89,98,178,49);c.stroke();
+    c.beginPath();c.moveTo(-49,0);c.lineTo(49,0);c.stroke();
+    doc.addImage(icon.toDataURL("image/png"),"PNG",146,6,26,30);
   }
 
   function header(doc){
