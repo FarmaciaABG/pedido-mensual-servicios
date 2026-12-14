@@ -9,39 +9,43 @@
   const safeName=(s)=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9_-]+/g,"_").replace(/^_+|_+$/g,"");
 
   async function drawBranding(doc){
-    // Render the cursive word and inclined two-tone capsule together as one crisp image.
-    try {
+    // Crop the branding to its actual painted content so it fills the available PDF width.
+    try{
       if(document.fonts?.load){
         await Promise.race([
-          document.fonts.load('120px "Great Vibes"'),
+          document.fonts.load('220px "Great Vibes"'),
           new Promise(resolve=>setTimeout(resolve,1800))
         ]);
       }
     }catch(_){}
-    const font=(document.fonts?.check?.('120px "Great Vibes"'))
+    const font=document.fonts?.check?.('220px "Great Vibes"')
       ? '"Great Vibes", "Brush Script MT", cursive'
       : '"Brush Script MT", "Segoe Script", cursive';
     const canvas=document.createElement("canvas");
-    canvas.width=1300;canvas.height=330;
+    const measure=canvas.getContext("2d");
+    if(!measure)throw new Error("No se pudo dibujar el encabezado.");
+    measure.font="220px "+font;
+    const textWidth=measure.measureText("Farmacia").width;
+    // The script lettering and capsule share a single tightly composed horizontal unit.
+    canvas.width=Math.ceil(textWidth+195);
+    canvas.height=290;
     const c=canvas.getContext("2d");
-    if(!c)throw new Error("No se pudo dibujar el encabezado.");
     c.clearRect(0,0,canvas.width,canvas.height);
-    c.textAlign="center";c.textBaseline="middle";
-    c.font="175px "+font;c.fillStyle="#99574d";
-    c.fillText("Farmacia",590,154,850);
-    // The capsule is taller, diagonally inclined, and aligned with the right side of Farmacia.
+    c.textBaseline="middle";c.textAlign="left";
+    c.fillStyle="#99574d";c.font="220px "+font;
+    c.fillText("Farmacia",8,139);
     c.save();
-    c.translate(1040,153);
+    c.translate(textWidth+98,137);
     c.rotate(-Math.PI/5.1);
-    c.lineWidth=9;c.strokeStyle="#87453c";
+    c.lineWidth=6;c.strokeStyle="#87453c";
     c.fillStyle="#f4c4b2";
-    c.beginPath();c.roundRect(-50,-93,100,186,50);c.fill();
+    c.beginPath();c.roundRect(-43,-76,86,152,43);c.fill();
     c.fillStyle="#ffffff";
-    c.beginPath();c.roundRect(-50,0,100,93,[0,0,50,50]);c.fill();
-    c.beginPath();c.roundRect(-50,-93,100,186,50);c.stroke();
-    c.beginPath();c.moveTo(-50,0);c.lineTo(50,0);c.stroke();
+    c.beginPath();c.roundRect(-43,0,86,76,[0,0,43,43]);c.fill();
+    c.beginPath();c.roundRect(-43,-76,86,152,43);c.stroke();
+    c.beginPath();c.moveTo(-43,0);c.lineTo(43,0);c.stroke();
     c.restore();
-    doc.addImage(canvas.toDataURL("image/png"),"PNG",41,5,128,32.5);
+    doc.addImage(canvas.toDataURL("image/png"),"PNG",24,1,162,37);
   }
 
   function header(doc){
@@ -51,13 +55,13 @@
     color(doc,"setTextColor",C.terra);
     doc.setFont("helvetica","bold");doc.setFontSize(12.5);
     doc.setCharSpace(.75);
-    doc.text("CESFAM Dr. Arturo Baeza Goñi",105,42,{align:"center"});
+    doc.text("CESFAM Dr. Arturo Baeza Goñi",105,40,{align:"center"});
     doc.setCharSpace(0);
-    doc.setFillColor(...C.peach);doc.roundedRect(17,49,176,18,9,9,"F");
+    doc.setFillColor(...C.peach);doc.roundedRect(17,47,176,18,9,9,"F");
     color(doc,"setTextColor",C.brown);doc.setFont("times","bold");doc.setFontSize(19);
     const heading="SOLICITUD MENSUAL A FARMACIA";
     if(doc.getTextWidth(heading)>165)doc.setFontSize(19*165/doc.getTextWidth(heading));
-    doc.text(heading,105,60.7,{align:"center"});
+    doc.text(heading,105,58.7,{align:"center"});
   }
 
   function infoBlock(doc,data){
@@ -69,7 +73,7 @@
     ];
     if(data.type==="complemento") entries.push(["Tipo de solicitud","Solicitud adicional"]);
     entries.push(["Observaciones",data.observation?.trim()||"Sin observaciones"]);
-    let y=77;
+    let y=74;
     const leftWidth=47, totalWidth=182, minH=9.6;
     for(const [label,value] of entries){
       doc.setFont("helvetica","normal");doc.setFontSize(9.2);
